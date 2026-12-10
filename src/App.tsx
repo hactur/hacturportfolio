@@ -1,4 +1,3 @@
-import { useState } from 'react'
 
 import './App.css'
 import Folio from './page/index.tsx'
