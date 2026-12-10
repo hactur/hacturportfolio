@@ -1,0 +1,169 @@
+.comet-sky {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.comet-item {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  background: rgba(5, 11, 26, 0.72);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 0 22px rgba(0, 240, 255, 0.25);
+  will-change: transform, opacity;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.comet-item:hover,
+.comet-item.is-active {
+  border-color: #00ff88;
+  background: rgba(8, 20, 44, 0.94);
+  box-shadow: 0 0 30px rgba(0, 255, 136, 0.45);
+}
+
+/* Tête brillante de l'étoile filante */
+.comet-head {
+  position: relative;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 0 10px #00f0ff,
+    0 0 22px #00ff88,
+    0 0 36px rgba(0, 102, 255, 0.85);
+  flex-shrink: 0;
+}
+
+/* Traînée lumineuse étirée vers l'arrière de la trajectoire diagonale */
+.comet-tail {
+  position: absolute;
+  top: 50%;
+  right: 100%;
+  width: 120px;
+  height: 2.5px;
+  transform: translateY(-50%) rotate(22deg);
+  transform-origin: right center;
+  background: linear-gradient(
+    90deg,
+    rgba(0, 102, 255, 0) 0%,
+    rgba(0, 240, 255, 0.55) 60%,
+    rgba(0, 255, 136, 0.95) 100%
+  );
+  filter: blur(0.6px);
+  pointer-events: none;
+}
+
+.comet-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: #f2f6ff;
+  white-space: nowrap;
+}
+
+.comet-level {
+  font-size: 10px;
+  font-weight: 600;
+  color: #00ff88;
+  opacity: 0.9;
+}
+
+/* Carte de détail lorsqu'on clique sur une comète */
+.comet-inspector {
+  position: fixed;
+  left: 50%;
+  bottom: 78px;
+  transform: translateX(-50%);
+  z-index: 65;
+  width: min(460px, 92vw);
+  padding: 20px 24px;
+  border-radius: 18px;
+  background: rgba(6, 12, 28, 0.92);
+  border: 1px solid rgba(0, 255, 136, 0.42);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.88), 0 0 36px rgba(0, 240, 255, 0.18);
+  backdrop-filter: blur(16px);
+  color: #f2f6ff;
+  pointer-events: auto;
+}
+
+.comet-inspector-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.comet-inspector-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: #00ff88;
+}
+
+.comet-inspector-close {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: transparent;
+  color: #9eb0d0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.comet-inspector-close:hover {
+  color: #ffffff;
+  border-color: #00f0ff;
+}
+
+.comet-inspector h3 {
+  font-size: 20px;
+  margin-bottom: 6px;
+  background: linear-gradient(90deg, #ffffff, #00f0ff);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.comet-inspector p {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #9eb0d0;
+  margin-bottom: 12px;
+}
+
+.comet-inspector-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.comet-inspector-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  color: #00f0ff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comet-item {
+    transition: none !important;
+  }
+}

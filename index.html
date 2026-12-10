@@ -1,13 +1,1476 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>folio</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HACTUR — Singularity Z-Scroll Engine</title>
+  <style>
+    :root {
+      --bg: #020308;
+      --surface: rgba(7, 13, 30, 0.74);
+      --surface-hover: rgba(10, 22, 46, 0.92);
+      --border: rgba(0, 240, 255, 0.25);
+      --border-active: #00ff88;
+      --blue: #0066ff;
+      --cyan: #00f0ff;
+      --green: #00ff88;
+      --text: #f2f6ff;
+      --muted: #9eb0d0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--green);
+      outline-offset: 2px;
+    }
+
+    #cosmos {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      perspective: 1100px;
+      perspective-origin: 50% 50%;
+      overflow: hidden;
+    }
+
+    #world {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      will-change: transform;
+    }
+
+    /* =========================================================================
+       CARTES EN SPIRALE 3D (APPEAR ONE BY ONE ON SCROLL)
+       ========================================================================= */
+    .node {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: min(304px, 84vw);
+      padding: 22px 24px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58), 0 0 24px rgba(0, 102, 255, 0.14);
+      cursor: pointer;
+      will-change: transform, opacity, filter;
+      transition: border-color 0.28s ease, box-shadow 0.28s ease, background 0.28s ease;
+    }
+
+    .node:hover,
+    .node.is-focused,
+    .node.is-selected {
+      border-color: var(--border-active);
+      background: var(--surface-hover);
+      box-shadow: 0 16px 46px rgba(0, 0, 0, 0.78), 0 0 38px rgba(0, 255, 136, 0.34);
+      z-index: 60 !important;
+    }
+
+    .node-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+    }
+
+    .node-tag {
+      color: var(--green);
+    }
+
+    .node-z {
+      color: var(--cyan);
+      opacity: 0.88;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .node h2 {
+      font-size: 19px;
+      line-height: 1.25;
+      margin-bottom: 8px;
+      background: linear-gradient(90deg, #ffffff, var(--cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .node p {
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .node-cta {
+      margin-top: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+
+    /* =========================================================================
+       EXPLORATION LIBRE SANS BORDURE + TRAITS SVG VERS CAILLOUX
+       ========================================================================= */
+    #space-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #space-stage.is-open {
+      opacity: 1;
+    }
+
+    #tether-lines {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .tether-path {
+      fill: none;
+      stroke: url(#tether-grad);
+      stroke-width: 1.3;
+      stroke-dasharray: 4 4;
+      opacity: 0.82;
+    }
+
+    .tether-node-dot {
+      fill: var(--green);
+      filter: drop-shadow(0 0 6px var(--green));
+    }
+
+    #free-content {
+      position: absolute;
+      top: 13%;
+      right: 6vw;
+      width: min(560px, 55vw);
+      max-height: 74vh;
+      overflow-y: auto;
+      padding-right: 12px;
+      scrollbar-width: none;
+      user-select: text;
+    }
+
+    #free-content::-webkit-scrollbar {
+      display: none;
+    }
+
+    .free-header {
+      margin-bottom: 30px;
+      pointer-events: auto;
+    }
+
+    .free-kicker {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2.2px;
+      text-transform: uppercase;
+      color: var(--green);
+      margin-bottom: 8px;
+    }
+
+    #free-title {
+      font-size: clamp(28px, 3.2vw, 38px);
+      font-weight: 800;
+      margin-bottom: 10px;
+      background: linear-gradient(90deg, #ffffff 30%, var(--cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 10px 30px rgba(0, 0, 0, 0.85);
+    }
+
+    #free-lead {
+      font-size: 14.5px;
+      line-height: 1.65;
+      color: #d6e2f8;
+      text-shadow: 0 2px 12px rgba(2, 3, 8, 0.95);
+    }
+
+    #free-items {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      pointer-events: auto;
+    }
+
+    .free-element {
+      position: relative;
+      padding-left: 16px;
+      transition: transform 0.3s ease;
+    }
+
+    .free-element:hover {
+      transform: translateX(6px);
+    }
+
+    .free-element h4 {
+      font-size: 16.5px;
+      font-weight: 700;
+      color: var(--cyan);
+      margin-bottom: 5px;
+      text-shadow: 0 0 16px rgba(0, 240, 255, 0.3);
+    }
+
+    .free-element p {
+      font-size: 13.8px;
+      line-height: 1.62;
+      color: var(--muted);
+      text-shadow: 0 2px 10px rgba(2, 3, 8, 0.95);
+    }
+
+    .free-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 26px;
+      pointer-events: auto;
+    }
+
+    .free-tag-item {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--green);
+    }
+
+    .free-tag-item::before {
+      content: "✦ ";
+      color: var(--cyan);
+    }
+
+    .free-hint {
+      margin-top: 24px;
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: rgba(158, 176, 208, 0.68);
+    }
+
+    /* =========================================================================
+       SECTION CONTACT AU FOND DU TROU NOIR
+       ========================================================================= */
+    #contact-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.94);
+      user-select: text;
+      transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #contact-overlay.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
+    }
+
+    .contact-card {
+      width: min(560px, 94vw);
+      padding: 34px;
+      border-radius: 22px;
+      background: rgba(6, 12, 28, 0.9);
+      border: 1px solid rgba(0, 255, 136, 0.34);
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.92), 0 0 50px rgba(0, 240, 255, 0.14);
+      backdrop-filter: blur(18px);
+    }
+
+    .contact-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.8px;
+      text-transform: uppercase;
+      color: var(--green);
+      margin-bottom: 8px;
+    }
+
+    .contact-card h2 {
+      font-size: 28px;
+      margin-bottom: 10px;
+      background: linear-gradient(90deg, #ffffff, var(--cyan), var(--green));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .contact-card > p {
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--muted);
+      margin-bottom: 20px;
+    }
+
+    .contact-form {
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .contact-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .contact-form input,
+    .contact-form textarea {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(0, 240, 255, 0.22);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+    }
+
+    .form-status {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--muted);
+      min-height: 18px;
+    }
+
+    .form-status.error {
+      color: #ff7b7b;
+    }
+
+    .form-status.success {
+      color: var(--green);
+    }
+
+    .contact-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .btn-primary {
+      padding: 12px 22px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(90deg, var(--blue), var(--cyan));
+      color: #020308;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-ghost {
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: transparent;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--cyan);
+      color: var(--text);
+    }
+
+    /* =========================================================================
+       RADAR DES CARTES & HUD
+       ========================================================================= */
+    #radar-panel {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 55;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      padding: 10px;
+      border-radius: 16px;
+      background: rgba(5, 10, 24, 0.85);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      backdrop-filter: blur(12px);
+    }
+
+    #radar-canvas {
+      width: 118px;
+      height: 118px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .radar-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+
+    #hud {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: rgba(5, 10, 24, 0.84);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(10px);
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .hud-keys {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .hud-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      background: rgba(0, 240, 255, 0.14);
+      color: var(--cyan);
+      border: 1px solid rgba(0, 240, 255, 0.3);
+    }
+
+    .hud-badge.locked {
+      background: rgba(0, 255, 136, 0.16);
+      color: var(--green);
+      border-color: rgba(0, 255, 136, 0.4);
+    }
+
+    #depth-bar {
+      width: 110px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    #depth-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--blue), var(--cyan), var(--green));
+    }
+
+    #depth-val {
+      font-variant-numeric: tabular-nums;
+      color: var(--cyan);
+      font-weight: 600;
+      min-width: 58px;
+      text-align: right;
+    }
+
+    @media (max-width: 820px) {
+      #free-content {
+        top: auto;
+        bottom: 78px;
+        right: 5vw;
+        width: 90vw;
+        max-height: 48vh;
+      }
+
+      .contact-row {
+        grid-template-columns: 1fr;
+      }
+
+      #radar-canvas {
+        width: 92px;
+        height: 92px;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .hud-keys, #depth-bar {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .node, #space-stage, #contact-overlay, .free-element {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="cosmos"></canvas>
+
+  <div id="viewport">
+    <div id="world"></div>
+  </div>
+
+  <!-- EXPLORATION LIBRE SANS BORDURE + TRAITS SVG VERS CAILLOUX -->
+  <div id="space-stage" aria-live="polite">
+    <svg id="tether-lines">
+      <defs>
+        <linearGradient id="tether-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#00ff88" stop-opacity="0.9" />
+          <stop offset="50%" stop-color="#00f0ff" stop-opacity="0.65" />
+          <stop offset="100%" stop-color="#0066ff" stop-opacity="0.25" />
+        </linearGradient>
+      </defs>
+      <g id="tether-group"></g>
+    </svg>
+
+    <div id="free-content">
+      <div class="free-header">
+        <span id="free-kicker" class="free-kicker">Section 01</span>
+        <h3 id="free-title">Titre</h3>
+        <p id="free-lead">Description</p>
+      </div>
+      <div id="free-items"></div>
+      <div id="free-tags" class="free-tags"></div>
+      <p class="free-hint">Cliquez n'importe où dans l'espace ou appuyez sur Échap pour libérer l'orbite</p>
+    </div>
+  </div>
+
+  <!-- SECTION CONTACT AU FOND DU TROU NOIR -->
+  <section id="contact-overlay" aria-label="Section Contact">
+    <div class="contact-card">
+      <div class="contact-kicker">Singularité Franchie — Horizon Final</div>
+      <h2>Initier une Connexion</h2>
+      <p>
+        Kamga Wabo Pascal (<strong>Hactur</strong>) — Douala, Cameroun ·
+        <a href="https://hactur.vercel.app" target="_blank" rel="noopener noreferrer" style="color:var(--cyan);">hactur.vercel.app</a>
+      </p>
+      <form class="contact-form" id="contact-form">
+        <div class="contact-row">
+          <input type="text" id="contact-name" name="name" placeholder="Votre nom / Organisation" required />
+          <input type="email" id="contact-email" name="email" placeholder="Adresse e-mail" required />
+        </div>
+        <textarea id="contact-message" name="message" rows="3" placeholder="Décrivez votre projet (Application web, identité de marque, passerelle de paiement...)" required></textarea>
+        <div id="form-status" class="form-status" role="status"></div>
+        <div class="contact-actions">
+          <button type="button" class="btn-ghost" id="btn-back-orbit">↑ Remonter l'orbite</button>
+          <button type="submit" class="btn-primary" id="submit-contact">Envoyer le signal</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- RADAR DES CARTES -->
+  <aside id="radar-panel" aria-label="Radar des cartes">
+    <canvas id="radar-canvas" width="118" height="118"></canvas>
+    <span id="radar-target-label" class="radar-label">Radar · Cartes</span>
+  </aside>
+
+  <!-- HUD -->
+  <div id="hud">
+    <span class="hud-keys">Scroll / ↑↓ / Clic Carte / Clic Vide = Retour</span>
+    <span id="lock-badge" class="hud-badge">Live</span>
+    <div id="depth-bar"><div id="depth-fill"></div></div>
+    <span id="depth-val">0.00 AU</span>
+  </div>
+
+  <script>
+    const CONTACT_ENDPOINT = ""; // Renseignez ici votre URL d'API / webhook pour un envoi réel
+
+    // =========================================================================
+    // 1. DONNÉES DES SECTIONS (LES PROJETS RESTENT UNIQUEMENT DANS LA SECTION PROJETS)
+    // =========================================================================
+    const STAGES = [
+      {
+        tag: "Section 01",
+        title: "À Propos",
+        desc: "Kamga Wabo Pascal (Hactur) — Développeur full-stack, étudiant en génie civil & studio HACTUR à Douala.",
+        finalX: -320,
+        finalY: -155,
+        triggerZ: 160,
+        turns: 1.15,
+        module: {
+          lead: "Parcours croisant génie civil, ingénierie logicielle et création graphique/web sous le studio HACTUR à Douala.",
+          items: [
+            { title: "Parcours & Vision", desc: "Étudiant en génie civil après un parcours en génie logiciel ; approche pragmatique orientée fiabilité terrain." },
+            { title: "Studio HACTUR", desc: "Création de logos, chartes graphiques, supports promotionnels et sites vitrines (hactur.vercel.app)." },
+            { title: "Philosophie", desc: "Allier clarté technique, résilience locale et esthétique soignée sans complexité superflue." }
+          ],
+          tags: ["Douala, Cameroun", "Full-Stack", "Génie Civil", "hactur.vercel.app"]
+        }
+      },
+      {
+        tag: "Section 02",
+        title: "Projets",
+        desc: "Klinik (gestion clinique), Payment-Bridge, Arthur AI, Kamwa’s AI et marques HACTUR.",
+        finalX: 320,
+        finalY: -125,
+        triggerZ: 560,
+        turns: -1.25,
+        module: {
+          lead: "Projets réalisés, en cours d'architecture ou expérimentaux — présentés ici exclusivement dans la section Projets.",
+          items: [
+            { title: "Klinik / cliniquedev", desc: "Application de gestion hospitalière (réception, constantes, suivi) en Next.js, Laravel et MySQL pour réseau local (données fictives en démo)." },
+            { title: "Payment-Bridge", desc: "Service backend Node.js / TypeScript (Prisma, Docker, files d'attente) en cours d'architecture pour connecter des applications aux intégrateurs de paiement." },
+            { title: "Arthur AI & Kamwa’s AI", desc: "Prototype d'assistant orienté langues parlées au Cameroun (Arthur) et projet agricole Next.js/Supabase (Kamwa’s AI)." },
+            { title: "Écosystème Wabski & HACTUR", desc: "Identités visuelles et supports pour Wabski (Corporation, Coop, Fun, Bank), BOX'N'ROLL, Valfrik Partners et Sentinel." }
+          ],
+          tags: ["Next.js", "Laravel", "MySQL", "Node.js", "TypeScript", "Docker"]
+        }
+      },
+      {
+        tag: "Section 03",
+        title: "Compétences",
+        desc: "HTML/CSS/JS, TypeScript, Next.js, Laravel, Node.js, Python, Java, MySQL, Supabase & Design.",
+        finalX: -300,
+        finalY: 165,
+        triggerZ: 960,
+        turns: 1.35,
+        module: {
+          lead: "Compétences techniques et créatives mobilisées sur les projets web, applicatifs et de marque.",
+          items: [
+            { title: "Développement Web & Applicatif", desc: "HTML/CSS, JavaScript, TypeScript, React, Next.js, PHP/Laravel, Node.js, Python et Java." },
+            { title: "Données & Architecture", desc: "MySQL, Supabase, Prisma, APIs et structuration modulaire de services." },
+            { title: "Design & Identité Visuelle", desc: "Création de logos, flyers, chartes et interfaces avec Adobe 2025 et Canva." }
+          ],
+          tags: ["TypeScript", "Next.js", "Laravel", "MySQL", "Supabase", "Adobe 2025"]
+        }
+      },
+      {
+        tag: "Section 04",
+        title: "IA & Sécurité",
+        desc: "Modèles locaux via Ollama (Llama 3.2, Phi-3), NLP, deep learning et sécurité (AES-256).",
+        finalX: 325,
+        finalY: 145,
+        triggerZ: 1360,
+        turns: -1.35,
+        module: {
+          lead: "Expérimentations locales et études techniques autour des LLM hors-ligne, du NLP et de la sécurité.",
+          items: [
+            { title: "LLM Locaux Hors-Ligne", desc: "Exécution locale de Llama 3.2 et Phi-3 via Ollama sur Windows pour des expérimentations hors connexion." },
+            { title: "NLP & Imagerie Médicale", desc: "Étude des bases du machine learning, du traitement du langage et de structures de projets deep learning." },
+            { title: "Sécurité Informatique", desc: "Étude des mécanismes de ransomware, chiffrement AES-256 et bonnes pratiques de sécurité opérationnelle." }
+          ],
+          tags: ["Ollama", "Llama 3.2", "Phi-3", "NLP", "AES-256"]
+        }
+      },
+      {
+        tag: "Section 05",
+        title: "Repères & Parcours",
+        desc: "Collaborations techniques, missions terrain et exploration continue à Douala.",
+        finalX: 0,
+        finalY: 0,
+        triggerZ: 1760,
+        turns: 1.5,
+        module: {
+          lead: "Aperçu factuel du contexte de travail, des collaborations et de la démarche continue.",
+          items: [
+            { title: "Travail Collaboratif", desc: "Développement et revue de branches/tickets sur cliniquedev en collaboration avec Thierry." },
+            { title: "Environnement & Outils", desc: "VS Code, GitHub, Vercel, WampServer, postes Windows et Infinix Note 40." },
+            { title: "Continuation vers Contact", desc: "Poursuivez le scroll après cette carte pour dilater le trou noir et ouvrir la section Contact." }
+          ],
+          tags: ["GitHub", "Vercel", "Collaboration", "Douala"]
+        }
+      }
+    ];
+
+    const CONFIG = {
+      maxDepth: 2650,
+      cardsEndZ: 1950,
+      contactRevealZ: 2480,
+      scrollSensitivity: 0.78,
+      keyStep: 140,
+      lerpRate: 8.5,
+      nodeLerpRate: 6.2,
+      particleCount: 240
+    };
+
+    const state = {
+      targetZ: 0,
+      currentZ: 0,
+      velocity: 0,
+      mouseX: 0,
+      mouseY: 0,
+      targetMouseX: 0,
+      targetMouseY: 0,
+      hoveredIndex: -1,
+      selectedIndex: -1,
+      focusLocked: false,
+      blackHoleShiftX: 0,
+      paused: false,
+      reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    };
+
+    // =========================================================================
+    // 2. INITIALISATION DOM, CONTENU LIBRE & TRAITS SVG RÉUTILISÉS
+    // =========================================================================
+    const worldEl = document.getElementById("world");
+    const lockBadgeEl = document.getElementById("lock-badge");
+    const depthFillEl = document.getElementById("depth-fill");
+    const depthValEl = document.getElementById("depth-val");
+    const radarTargetLabelEl = document.getElementById("radar-target-label");
+
+    const spaceStageEl = document.getElementById("space-stage");
+    const tetherGroupEl = document.getElementById("tether-group");
+    const freeKickerEl = document.getElementById("free-kicker");
+    const freeTitleEl = document.getElementById("free-title");
+    const freeLeadEl = document.getElementById("free-lead");
+    const freeItemsEl = document.getElementById("free-items");
+    const freeTagsEl = document.getElementById("free-tags");
+
+    const contactOverlayEl = document.getElementById("contact-overlay");
+    const contactFormEl = document.getElementById("contact-form");
+    const formStatusEl = document.getElementById("form-status");
+    const submitContactBtn = document.getElementById("submit-contact");
+    const btnBackOrbitEl = document.getElementById("btn-back-orbit");
+
+    const svgNS = "http://www.w3.org/2000/svg";
+    let tetherPairs = [];
+
+    function createAsteroidShape(seed) {
+      const vertices = [];
+      const count = 8;
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2;
+        const jitter = 0.68 + Math.sin(seed * 13.7 + i * 2.4) * 0.22 + Math.cos(i * 3.1) * 0.14;
+        vertices.push({ angle, r: jitter });
+      }
+      return vertices;
+    }
+
+    function ensureTetherElements(count) {
+      while (tetherGroupEl.children.length < count * 2) {
+        const path = document.createElementNS(svgNS, "path");
+        path.setAttribute("class", "tether-path");
+        const dot = document.createElementNS(svgNS, "circle");
+        dot.setAttribute("class", "tether-node-dot");
+        dot.setAttribute("r", "3");
+        tetherGroupEl.appendChild(path);
+        tetherGroupEl.appendChild(dot);
+      }
+      const children = Array.from(tetherGroupEl.children);
+      for (let i = 0; i < children.length; i++) {
+        children[i].style.display = i < count * 2 ? "" : "none";
+      }
+    }
+
+    function recalculateAnchors() {
+      const itemEls = freeItemsEl.querySelectorAll(".free-element");
+      itemEls.forEach((el, idx) => {
+        if (!tetherPairs[idx]) return;
+        const rect = el.getBoundingClientRect();
+        tetherPairs[idx].anchorX = rect.left - 4;
+        tetherPairs[idx].anchorY = rect.top + 14;
+      });
+    }
+
+    function openModule(index) {
+      const stage = STAGES[index];
+      state.selectedIndex = index;
+      state.focusLocked = true;
+      state.targetZ = clampDepth(stage.triggerZ + 190);
+
+      freeKickerEl.textContent = `${stage.tag} — Exploration Libre`;
+      freeTitleEl.textContent = stage.title;
+      freeLeadEl.textContent = stage.module.lead;
+
+      freeItemsEl.innerHTML = stage.module.items.map((item, idx) => `
+        <div class="free-element" data-item-idx="${idx}">
+          <h4>${item.title}</h4>
+          <p>${item.desc}</p>
+        </div>
+      `).join("");
+
+      freeTagsEl.innerHTML = stage.module.tags.map(tag => `
+        <span class="free-tag-item">${tag}</span>
+      `).join("");
+
+      const count = stage.module.items.length;
+      ensureTetherElements(count);
+      const paths = tetherGroupEl.querySelectorAll(".tether-path");
+      const dots = tetherGroupEl.querySelectorAll(".tether-node-dot");
+
+      tetherPairs = stage.module.items.map((_, idx) => ({
+        path: paths[idx],
+        dot: dots[idx],
+        anchorX: 0,
+        anchorY: 0,
+        rock: {
+          x: 0,
+          y: 0,
+          size: 13 + (idx % 3) * 4,
+          rot: Math.random() * Math.PI * 2,
+          rotSpeed: (idx % 2 === 0 ? 1 : -1) * (0.25 + idx * 0.08),
+          bobPhase: idx * 1.9,
+          vertices: createAsteroidShape(index * 10 + idx + 1)
+        }
+      }));
+
+      spaceStageEl.classList.add("is-open");
+      nodes.forEach((n, idx) => n.el.classList.toggle("is-selected", idx === index));
+      radarTargetLabelEl.textContent = `${stage.tag} · ${stage.title}`;
+      syncBadge();
+      requestAnimationFrame(recalculateAnchors);
+    }
+
+    function closeModule() {
+      if (state.selectedIndex === -1) return;
+      state.selectedIndex = -1;
+      state.focusLocked = false;
+      spaceStageEl.classList.remove("is-open");
+      nodes.forEach(n => n.el.classList.remove("is-selected"));
+      ensureTetherElements(0);
+      tetherPairs = [];
+      radarTargetLabelEl.textContent = "Radar · Cartes";
+      syncBadge();
+    }
+
+    window.addEventListener("pointerdown", (e) => {
+      if (state.selectedIndex === -1) return;
+      if (e.target.closest(".node")) return;
+      if (e.target.closest("#hud") || e.target.closest("#radar-panel")) return;
+      closeModule();
+    });
+
+    const nodes = STAGES.map((stage, index) => {
+      const el = document.createElement("article");
+      el.className = "node";
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+      el.innerHTML = `
+        <div class="node-meta">
+          <span class="node-tag">${stage.tag}</span>
+          <span class="node-z">${(stage.triggerZ / 100).toFixed(1)} AU</span>
+        </div>
+        <h2>${stage.title}</h2>
+        <p>${stage.desc}</p>
+        <span class="node-cta">Explorer en orbite →</span>
+      `;
+
+      el.addEventListener("pointerenter", () => {
+        state.hoveredIndex = index;
+        el.classList.add("is-focused");
+      });
+
+      el.addEventListener("pointerleave", () => {
+        if (state.hoveredIndex === index) state.hoveredIndex = -1;
+        el.classList.remove("is-focused");
+      });
+
+      const handleSelect = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (state.selectedIndex === index) {
+          closeModule();
+        } else {
+          openModule(index);
+        }
+      };
+
+      el.addEventListener("click", handleSelect);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          handleSelect(e);
+        }
+      });
+
+      worldEl.appendChild(el);
+
+      return {
+        el,
+        stage,
+        index,
+        phys: {
+          x: 0,
+          y: 0,
+          z: -750,
+          scale: 0.06,
+          rotZ: 0,
+          opacity: 0,
+          blur: 7,
+          initialized: false
+        }
+      };
+    });
+
+    function clampDepth(val) {
+      return Math.max(0, Math.min(CONFIG.maxDepth, val));
+    }
+
+    function syncBadge() {
+      if (state.selectedIndex !== -1) {
+        lockBadgeEl.textContent = "Orbite Libre";
+        lockBadgeEl.classList.add("locked");
+      } else if (state.currentZ >= CONFIG.contactRevealZ) {
+        lockBadgeEl.textContent = "Singularité";
+        lockBadgeEl.classList.add("locked");
+      } else {
+        lockBadgeEl.textContent = state.focusLocked ? "Stabilisé" : "Live";
+        lockBadgeEl.classList.toggle("locked", state.focusLocked);
+      }
+    }
+
+    function getTargetNodeState(stage, index, currentZ, viewportScale) {
+      if (state.selectedIndex !== -1) {
+        if (state.selectedIndex === index) {
+          const isMobile = view.width <= 820;
+          const dockX = isMobile ? 0 : -Math.min(view.width * 0.32, 420);
+          const dockY = isMobile ? -view.height * 0.30 : 0;
+          return {
+            x: dockX,
+            y: dockY,
+            z: 30,
+            scale: 1,
+            rotZ: 0,
+            opacity: 1,
+            blur: 0,
+            interactive: true
+          };
+        } else {
+          return {
+            x: stage.finalX * 0.35,
+            y: stage.finalY * 0.35,
+            z: -620,
+            scale: 0.55,
+            rotZ: 0,
+            opacity: 0.05,
+            blur: 7,
+            interactive: false
+          };
+        }
+      }
+
+      const relZ = currentZ - stage.triggerZ;
+      const rawT = (relZ + 260) / 460;
+      const t = Math.max(0, Math.min(1, rawT));
+
+      const ease = 1 - Math.pow(1 - t, 3);
+      const angle = (1 - ease) * Math.PI * 2 * stage.turns;
+
+      const targetX = stage.finalX * viewportScale;
+      const targetY = stage.finalY * viewportScale;
+
+      const spiralFactor = Math.pow(ease, 1.15);
+      const bx = targetX * spiralFactor;
+      const by = targetY * spiralFactor;
+
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+      const x = bx * cosA - by * sinA;
+      const y = bx * sinA + by * cosA;
+
+      const z = -750 * (1 - ease) + Math.max(0, relZ - 190) * 1.18;
+      const scale = 0.06 + ease * 0.94;
+
+      let opacity = ease;
+      if (z > 300) {
+        opacity = Math.max(0, 1 - (z - 300) / 240);
+      }
+
+      const blur = (1 - ease) * 7;
+      const rotZ = (1 - ease) * 55 * Math.sign(stage.turns || 1);
+
+      return {
+        x,
+        y,
+        z,
+        scale,
+        rotZ,
+        opacity,
+        blur,
+        interactive: opacity > 0.35
+      };
+    }
+
+    // =========================================================================
+    // 3. MOTEUR CANVAS : TROU NOIR, CAILLOUX, TRAITS SVG & RADAR DES CARTES
+    // =========================================================================
+    const canvas = document.getElementById("cosmos");
+    const ctx = canvas.getContext("2d");
+    const radarCanvas = document.getElementById("radar-canvas");
+    const radarCtx = radarCanvas.getContext("2d");
+
+    let view = { width: 0, height: 0, cx: 0, cy: 0, scale: 1 };
+
+    function handleResize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      view.width = window.innerWidth;
+      view.height = window.innerHeight;
+      view.cx = view.width / 2;
+      view.cy = view.height / 2;
+      view.scale = Math.min(1, Math.max(0.55, view.width / 1100));
+
+      canvas.width = Math.floor(view.width * dpr);
+      canvas.height = Math.floor(view.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      recalculateAnchors();
+    }
+
+    window.addEventListener("resize", handleResize);
+    handleResize();
+
+    const particles = Array.from({ length: CONFIG.particleCount }, () => ({
+      angle: Math.random() * Math.PI * 2,
+      radius: 65 + Math.random() * 650,
+      angularSpeed: 0.004 + Math.random() * 0.009,
+      radialSpeed: 18 + Math.random() * 42,
+      size: 1 + Math.random() * 2,
+      tint: Math.random() > 0.35 ? "0, 240, 255" : "0, 255, 136"
+    }));
+
+    function drawAsteroid(rock, timeSec) {
+      ctx.save();
+      ctx.translate(rock.x, rock.y);
+      ctx.rotate(rock.rot + timeSec * rock.rotSpeed);
+
+      const glow = ctx.createRadialGradient(0, 0, rock.size * 0.2, 0, 0, rock.size * 2.2);
+      glow.addColorStop(0, "rgba(0, 240, 255, 0.25)");
+      glow.addColorStop(1, "rgba(2, 3, 8, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, rock.size * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      rock.vertices.forEach((v, i) => {
+        const px = Math.cos(v.angle) * rock.size * v.r;
+        const py = Math.sin(v.angle) * rock.size * v.r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+
+      const rockGrad = ctx.createLinearGradient(-rock.size, -rock.size, rock.size, rock.size);
+      rockGrad.addColorStop(0, "#2b3e5c");
+      rockGrad.addColorStop(0.5, "#141e33");
+      rockGrad.addColorStop(1, "#070b14");
+      ctx.fillStyle = rockGrad;
+      ctx.fill();
+
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.65)";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function updateAsteroidsAndTethers(timeSec, alpha) {
+      if (state.selectedIndex === -1 || tetherPairs.length === 0) return;
+
+      for (let i = 0; i < tetherPairs.length; i++) {
+        const pair = tetherPairs[i];
+        const { rock, path, dot, anchorX, anchorY } = pair;
+        if (!anchorX && !anchorY) continue;
+
+        const offsetX = view.width > 820 ? -85 - (i % 2) * 32 : -42;
+        const floatY = state.reducedMotion ? 0 : Math.sin(timeSec * 1.4 + rock.bobPhase) * 8;
+        const floatX = state.reducedMotion ? 0 : Math.cos(timeSec * 1.1 + rock.bobPhase) * 6;
+
+        const targetX = Math.max(40, anchorX + offsetX + floatX);
+        const targetY = anchorY + (i % 2 === 0 ? -12 : 12) + floatY;
+
+        if (rock.x === 0 && rock.y === 0) {
+          rock.x = targetX;
+          rock.y = targetY;
+        } else {
+          rock.x += (targetX - rock.x) * alpha;
+          rock.y += (targetY - rock.y) * alpha;
+        }
+
+        drawAsteroid(rock, timeSec);
+
+        const midX = (rock.x + anchorX) / 2;
+        path.setAttribute(
+          "d",
+          `M ${rock.x.toFixed(1)} ${rock.y.toFixed(1)} L ${midX.toFixed(1)} ${anchorY.toFixed(1)} L ${anchorX.toFixed(1)} ${anchorY.toFixed(1)}`
+        );
+        dot.setAttribute("cx", anchorX.toFixed(1));
+        dot.setAttribute("cy", anchorY.toFixed(1));
+      }
+    }
+
+    function renderCosmos(timeMs, dt, nodeAlpha) {
+      ctx.fillStyle = "rgba(2, 3, 8, 0.26)";
+      ctx.fillRect(0, 0, view.width, view.height);
+
+      const targetShiftX = (state.selectedIndex !== -1 && view.width > 820) ? -view.width * 0.32 : 0;
+      state.blackHoleShiftX += (targetShiftX - state.blackHoleShiftX) * nodeAlpha;
+
+      const centerX = view.cx + state.blackHoleShiftX - state.mouseX * 32 * view.scale;
+      const centerY = view.cy - state.mouseY * 32 * view.scale;
+
+      const maxScreenRadius = Math.hypot(view.width, view.height) * 1.05;
+
+      const normalRatio = Math.min(1, state.currentZ / CONFIG.cardsEndZ);
+      let coreRadius = (54 + normalRatio * 34 + (state.reducedMotion ? 0 : Math.sin(timeMs * 0.003) * 2.5)) * view.scale;
+
+      if (state.currentZ > CONFIG.cardsEndZ) {
+        const engulfProgress = Math.min(
+          1,
+          (state.currentZ - CONFIG.cardsEndZ) / (CONFIG.contactRevealZ - CONFIG.cardsEndZ)
+        );
+        const easedEngulf = Math.pow(engulfProgress, 2.2);
+        coreRadius += easedEngulf * maxScreenRadius;
+      }
+
+      const aura = ctx.createRadialGradient(
+        centerX, centerY, coreRadius * 0.85,
+        centerX, centerY, coreRadius * 3.2
+      );
+      aura.addColorStop(0, "rgba(0, 240, 255, 0.75)");
+      aura.addColorStop(0.3, "rgba(0, 102, 255, 0.3)");
+      aura.addColorStop(0.68, "rgba(0, 255, 136, 0.08)");
+      aura.addColorStop(1, "rgba(2, 3, 8, 0)");
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, coreRadius * 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = aura;
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.rotate(-0.28);
+      const diskGrad = ctx.createLinearGradient(-coreRadius * 2.9, 0, coreRadius * 2.9, 0);
+      diskGrad.addColorStop(0, "rgba(0, 102, 255, 0.08)");
+      diskGrad.addColorStop(0.35, "rgba(0, 240, 255, 0.55)");
+      diskGrad.addColorStop(0.65, "rgba(0, 255, 136, 0.65)");
+      diskGrad.addColorStop(1, "rgba(0, 102, 255, 0.08)");
+
+      ctx.beginPath();
+      ctx.ellipse(0, 0, coreRadius * 2.7, coreRadius * 0.68, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = diskGrad;
+      ctx.lineWidth = Math.max(2, 5 * view.scale);
+      ctx.stroke();
+      ctx.restore();
+
+      const stepDt = state.reducedMotion ? 0 : dt;
+      const speedBoost = 1 + Math.min(4, Math.abs(state.velocity) * 0.06);
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.angle += p.angularSpeed * speedBoost * stepDt * 60;
+        p.radius -= p.radialSpeed * speedBoost * stepDt;
+
+        if (p.radius < coreRadius * 0.92 || p.radius > maxScreenRadius * 1.2) {
+          p.radius = Math.max(coreRadius * 1.15, maxScreenRadius * (0.55 + Math.random() * 0.45));
+          p.angle = Math.random() * Math.PI * 2;
+        }
+
+        const px = centerX + Math.cos(p.angle) * p.radius;
+        const py = centerY + Math.sin(p.angle) * p.radius * 0.78;
+        const alpha = Math.min(0.95, Math.max(0, (p.radius - coreRadius * 0.9) / 150));
+
+        ctx.beginPath();
+        ctx.arc(px, py, p.size * view.scale, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.tint}, ${alpha.toFixed(2)})`;
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, coreRadius, 0, Math.PI * 2);
+      ctx.fillStyle = "#000000";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "#00f0ff";
+      ctx.stroke();
+
+      updateAsteroidsAndTethers(timeMs * 0.001, nodeAlpha);
+    }
+
+    // Radar affichant les différentes cartes et dirigeant vers la carte cliquée
+    const radarBlips = [];
+    function renderRadar() {
+      const w = radarCanvas.width;
+      const h = radarCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const maxR = w * 0.43;
+
+      radarCtx.clearRect(0, 0, w, h);
+      radarCtx.fillStyle = "rgba(4, 9, 22, 0.92)";
+      radarCtx.beginPath();
+      radarCtx.arc(cx, cy, maxR, 0, Math.PI * 2);
+      radarCtx.fill();
+
+      radarCtx.strokeStyle = "rgba(0, 240, 255, 0.25)";
+      radarCtx.lineWidth = 1;
+      radarCtx.stroke();
+
+      radarCtx.beginPath();
+      radarCtx.arc(cx, cy, maxR * 0.5, 0, Math.PI * 2);
+      radarCtx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+      radarCtx.stroke();
+
+      // Centre (singularité)
+      radarCtx.fillStyle = "#00f0ff";
+      radarCtx.beginPath();
+      radarCtx.arc(cx, cy, 3, 0, Math.PI * 2);
+      radarCtx.fill();
+
+      radarBlips.length = 0;
+      for (let i = 0; i < STAGES.length; i++) {
+        const st = STAGES[i];
+        const bx = cx + (st.finalX / 380) * (maxR * 0.78);
+        const by = cy + (st.finalY / 220) * (maxR * 0.78);
+        radarBlips.push({ index: i, x: bx, y: by });
+
+        const isSelected = state.selectedIndex === i;
+        const isReached = state.currentZ >= st.triggerZ;
+        radarCtx.fillStyle = isSelected ? "#00ff88" : (isReached ? "#00f0ff" : "rgba(158, 176, 208, 0.65)");
+        radarCtx.beginPath();
+        radarCtx.arc(bx, by, isSelected ? 5 : 3.8, 0, Math.PI * 2);
+        radarCtx.fill();
+      }
+    }
+
+    radarCanvas.addEventListener("click", (e) => {
+      const rect = radarCanvas.getBoundingClientRect();
+      const clickX = ((e.clientX - rect.left) / rect.width) * radarCanvas.width;
+      const clickY = ((e.clientY - rect.top) / rect.height) * radarCanvas.height;
+
+      let best = radarBlips[0];
+      let bestDist = Infinity;
+      for (let i = 0; i < radarBlips.length; i++) {
+        const b = radarBlips[i];
+        const d = Math.hypot(clickX - b.x, clickY - b.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = b;
+        }
+      }
+
+      if (best) {
+        const stage = STAGES[best.index];
+        state.targetZ = clampDepth(stage.triggerZ + 190);
+        openModule(best.index);
+      }
+    });
+
+    // =========================================================================
+    // 4. CONTRÔLES : MOLETTE, CLAVIER, SOURIS, TACTILE & FORMULAIRE
+    // =========================================================================
+    window.addEventListener("wheel", (e) => {
+      if (state.selectedIndex !== -1 && e.target.closest("#free-content")) return;
+      if (state.currentZ >= CONFIG.contactRevealZ && e.target.closest("#contact-overlay") && e.deltaY > 0) return;
+
+      if (state.selectedIndex !== -1) closeModule();
+      state.focusLocked = false;
+      state.targetZ = clampDepth(state.targetZ + e.deltaY * CONFIG.scrollSensitivity);
+      syncBadge();
+    }, { passive: true });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeModule();
+        return;
+      }
+
+      if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+        closeModule();
+        state.focusLocked = false;
+        state.targetZ = clampDepth(state.targetZ + CONFIG.keyStep);
+        syncBadge();
+      } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+        closeModule();
+        state.focusLocked = false;
+        state.targetZ = clampDepth(state.targetZ - CONFIG.keyStep);
+        syncBadge();
+      } else if (e.key === "r" || e.key === "R") {
+        closeModule();
+        state.focusLocked = false;
+        state.targetZ = 0;
+        syncBadge();
+      } else if (e.key >= "1" && e.key <= String(STAGES.length)) {
+        openModule(Number(e.key) - 1);
+      }
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      state.targetMouseX = (e.clientX / Math.max(1, view.width) - 0.5) * 2;
+      state.targetMouseY = (e.clientY / Math.max(1, view.height) - 0.5) * 2;
+    }, { passive: true });
+
+    let lastTouchY = 0;
+    window.addEventListener("touchstart", (e) => {
+      lastTouchY = e.touches[0].clientY;
+    }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+      if (state.selectedIndex !== -1 && e.target.closest("#free-content")) return;
+      const y = e.touches[0].clientY;
+      const delta = lastTouchY - y;
+      lastTouchY = y;
+      if (Math.abs(delta) > 8 && state.selectedIndex !== -1) closeModule();
+      state.focusLocked = false;
+      state.targetZ = clampDepth(state.targetZ + delta * 1.7);
+      syncBadge();
+    }, { passive: true });
+
+    document.addEventListener("visibilitychange", () => {
+      state.paused = document.hidden;
+    });
+
+    btnBackOrbitEl.addEventListener("click", () => {
+      state.targetZ = STAGES[STAGES.length - 1].triggerZ + 190;
+      syncBadge();
+    });
+
+    contactFormEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("contact-name").value.trim();
+      const email = document.getElementById("contact-email").value.trim();
+      const message = document.getElementById("contact-message").value.trim();
+
+      if (!name || !email || !message) return;
+
+      if (!CONTACT_ENDPOINT) {
+        formStatusEl.className = "form-status error";
+        formStatusEl.textContent =
+          "Aucun endpoint d'envoi n'est configuré (CONTACT_ENDPOINT vide). Aucun message n'a été envoyé.";
+        return;
+      }
+
+      submitContactBtn.disabled = true;
+      formStatusEl.className = "form-status";
+      formStatusEl.textContent = "Transmission en cours...";
+
+      try {
+        const response = await fetch(CONTACT_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ name, email, message })
+        });
+        if (!response.ok) throw new Error(`Erreur ${response.status}`);
+        formStatusEl.className = "form-status success";
+        formStatusEl.textContent = "Signal transmis avec succès.";
+        contactFormEl.reset();
+      } catch (err) {
+        formStatusEl.className = "form-status error";
+        formStatusEl.textContent = `Échec de l'envoi (${err.message}).`;
+      } finally {
+        submitContactBtn.disabled = false;
+      }
+    });
+
+    // =========================================================================
+    // 5. BOUCLE PRINCIPALE
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function tick(now) {
+      requestAnimationFrame(tick);
+      if (state.paused) {
+        lastTime = now;
+        return;
+      }
+
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const alpha = state.reducedMotion ? 1 : 1 - Math.exp(-CONFIG.lerpRate * dt);
+      const nodeAlpha = state.reducedMotion ? 1 : 1 - Math.exp(-CONFIG.nodeLerpRate * dt);
+      const prevZ = state.currentZ;
+
+      state.currentZ += (state.targetZ - state.currentZ) * alpha;
+      state.velocity = (state.currentZ - prevZ) / Math.max(0.001, dt);
+
+      state.mouseX += (state.targetMouseX - state.mouseX) * alpha;
+      state.mouseY += (state.targetMouseY - state.mouseY) * alpha;
+
+      const tiltMultiplier = state.selectedIndex !== -1 ? 1.5 : 7.5;
+      worldEl.style.transform = `rotateY(${(state.mouseX * tiltMultiplier).toFixed(2)}deg) rotateX(${(-state.mouseY * tiltMultiplier).toFixed(2)}deg)`;
+
+      for (let i = 0; i < nodes.length; i++) {
+        const nodeObj = nodes[i];
+        const { el, stage, index, phys } = nodeObj;
+
+        const effectiveZ = (state.hoveredIndex === index && state.selectedIndex === -1)
+          ? Math.max(state.currentZ, stage.triggerZ + 120)
+          : state.currentZ;
+
+        const target = getTargetNodeState(stage, index, effectiveZ, view.scale);
+
+        if (!phys.initialized) {
+          Object.assign(phys, target, { initialized: true });
+        } else {
+          phys.x += (target.x - phys.x) * nodeAlpha;
+          phys.y += (target.y - phys.y) * nodeAlpha;
+          phys.z += (target.z - phys.z) * nodeAlpha;
+          phys.scale += (target.scale - phys.scale) * nodeAlpha;
+          phys.rotZ += (target.rotZ - phys.rotZ) * nodeAlpha;
+          phys.opacity += (target.opacity - phys.opacity) * nodeAlpha;
+          phys.blur += (target.blur - phys.blur) * nodeAlpha;
+        }
+
+        el.style.opacity = phys.opacity.toFixed(3);
+        el.style.pointerEvents = target.interactive ? "auto" : "none";
+        el.style.filter = (state.hoveredIndex === index || state.selectedIndex === index)
+          ? "blur(0px)"
+          : `blur(${phys.blur.toFixed(1)}px)`;
+        el.style.transform = `translate3d(calc(-50% + ${phys.x.toFixed(1)}px), calc(-50% + ${phys.y.toFixed(1)}px), ${phys.z.toFixed(1)}px) scale(${phys.scale.toFixed(3)}) rotateZ(${phys.rotZ.toFixed(1)}deg)`;
+      }
+
+      const showContact = state.currentZ >= CONFIG.contactRevealZ && state.selectedIndex === -1;
+      contactOverlayEl.classList.toggle("is-visible", showContact);
+
+      const ratio = (state.currentZ / CONFIG.maxDepth) * 100;
+      depthFillEl.style.width = `${ratio.toFixed(1)}%`;
+      depthValEl.textContent = `${(state.currentZ / 100).toFixed(2)} AU`;
+
+      renderCosmos(now, dt, nodeAlpha);
+      renderRadar();
+    }
+
+    requestAnimationFrame(tick);
+  </script>
+</body>
 </html>
+
+```
